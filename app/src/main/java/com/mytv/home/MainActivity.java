@@ -48,6 +48,16 @@ public class MainActivity extends Activity {
     private FrameLayout kidsLayer;
     private ImageView[] kidViews = new ImageView[0];
     private final java.util.Random rnd = new java.util.Random();
+    private long[] kidMoved = new long[0];
+    /** keeps the girls on screen: starts them once the screen has its size, and nudges anyone stuck. */
+    private final Runnable kidsWatch = new Runnable() {
+        @Override public void run() {
+            if (kidViews.length == 0) startKids();
+            else for (int k = 0; k < kidViews.length; k++)
+                if (System.currentTimeMillis() - kidMoved[k] > 45_000) { kidViews[k].animate().cancel(); wander(k); }
+            handler.postDelayed(this, kidViews.length == 0 ? 1000 : 10_000);
+        }
+    };
     private LinearLayout msgBar;
     private TextView msgFrom, msgText;
     private String shownMsgAt = "";
@@ -211,7 +221,7 @@ public class MainActivity extends Activity {
         handler.post(weatherUpdater);
         handler.post(photoRotator);
         handler.postDelayed(duaRotator, 25000);
-        kidsLayer.post(this::startKids);
+        handler.postDelayed(kidsWatch, 600);
         focusSink.requestFocus();
         overlayPill.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
     }
@@ -1046,6 +1056,8 @@ public class MainActivity extends Activity {
         if (n == 0 || w == 0 || !visible) return;
         kidsLayer.setAlpha(dock.getVisibility() == View.VISIBLE ? 0f : 1f);
         kidViews = new ImageView[n];
+        kidMoved = new long[n];
+        java.util.Arrays.fill(kidMoved, System.currentTimeMillis());
         for (int k = 0; k < n; k++) {
             ImageView v = Kids.view(this);
             int sz = Math.round(dp(KID_H) * Kids.scale(k));
@@ -1063,6 +1075,7 @@ public class MainActivity extends Activity {
     private void wander(int k) {
         if (k >= kidViews.length || !visible) return;
         ImageView v = kidViews[k];
+        kidMoved[k] = System.currentTimeMillis();
         float w = kidsLayer.getWidth(), sz = v.getWidth() > 0 ? v.getWidth() : dp(KID_H);
         float x = v.getTranslationX(), min = dp(30), max = w - sz - dp(30), to;
         do { to = min + rnd.nextFloat() * (max - min); } while (Math.abs(to - x) < dp(160) && max - min > dp(320));

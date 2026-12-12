@@ -78,7 +78,7 @@ public final class Stars {
                 if (names.getString(i).compareTo(d.minusDays(60).toString()) < 0) a.remove(names.getString(i));
             sp(c).edit().putString("data", a.toString()).apply();
         } catch (Exception ignored) { }
-        c.sendBroadcast(new Intent(ACTION).setPackage(c.getPackageName()));
+        c.sendBroadcast(new Intent(ACTION).setPackage(c.getPackageName()).putExtra("girl", girl).putExtra("on", on));
         int dayAfter = count(day(c, d, girl)), weekAfter = week(c, girl);
         if (on && weekBefore < WEEK_GOAL && weekAfter >= WEEK_GOAL) CelebrateActivity.show(c, girl, true);
         else if (on && dayBefore < 5 && dayAfter == 5) CelebrateActivity.show(c, girl, false);

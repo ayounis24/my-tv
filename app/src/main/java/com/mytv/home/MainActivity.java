@@ -45,6 +45,15 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     static final String ACTION_ADHAN_NOW = "com.mytv.home.ADHAN_NOW";
     static volatile boolean visible;
+    private FrameLayout kidsLayer;
+    private boolean parading;
+    /** every 15 minutes the girls walk across the bottom of the screen and wave. */
+    private final Runnable kidsParade = new Runnable() {
+        @Override public void run() {
+            startParade(false);
+            handler.postDelayed(this, 15 * 60_000);
+        }
+    };
     private LinearLayout msgBar;
     private TextView msgFrom, msgText;
     private String shownMsgAt = "";
@@ -169,7 +178,10 @@ public class MainActivity extends Activity {
 
     private final BroadcastReceiver adhanNow = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Stars.ACTION.equals(i.getAction())) refreshStars();
+            if (Stars.ACTION.equals(i.getAction())) {
+                refreshStars();
+                if (i.getBooleanExtra("on", false)) kidCheer(i.getStringExtra("girl"));
+            }
             tick();
         }
     };
@@ -203,6 +215,7 @@ public class MainActivity extends Activity {
         handler.post(weatherUpdater);
         handler.post(photoRotator);
         handler.postDelayed(duaRotator, 25000);
+        handler.postDelayed(kidsParade, 90_000);
         focusSink.requestFocus();
         overlayPill.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
     }
@@ -227,6 +240,7 @@ public class MainActivity extends Activity {
         visible = false;
         unregisterReceiver(adhanNow);
         handler.removeCallbacksAndMessages(null);
+        clearKids();
     }
 
     @Override
@@ -884,6 +898,11 @@ public class MainActivity extends Activity {
         overlay.addView(focusSink, new FrameLayout.LayoutParams(1, 1));
         overlay.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
+        kidsLayer = new FrameLayout(this);
+        kidsLayer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        kidsLayer.setClipChildren(false);
+        overlay.addView(kidsLayer, new FrameLayout.LayoutParams(-1, -1));
+
         overlay.addView(buildMushaf(), new FrameLayout.LayoutParams(-1, -1));
 
         msgBar = new LinearLayout(this);
@@ -1013,6 +1032,72 @@ public class MainActivity extends Activity {
     }
 
     /** «🧪 جرّب»: try every feature right now from the remote. */
+    // ---------- the girls (3D figures) ----------
+
+    private ImageView addKid(int kid, int h) {
+        ImageView v = Kids.view(this);
+        int s = Math.round(h * Kids.scale(kid));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s, Gravity.BOTTOM | Gravity.LEFT);
+        lp.bottomMargin = dp(22);
+        kidsLayer.addView(v, lp);
+        return v;
+    }
+
+    private void clearKids() {
+        if (kidsLayer == null) return;
+        for (int i = 0; i < kidsLayer.getChildCount(); i++) {
+            View v = kidsLayer.getChildAt(i);
+            v.animate().cancel();
+            Kids.stop((ImageView) v);
+        }
+        kidsLayer.removeAllViews();
+        parading = false;
+    }
+
+    /** The girls walk in from the right, stop in the middle to wave, then walk out on the left. */
+    private void startParade(boolean force) {
+        int n = Kids.count(this);
+        float w = kidsLayer == null ? 0 : kidsLayer.getWidth();
+        if (n == 0 || w == 0 || parading || kidsLayer.getChildCount() > 0) return;
+        if (!force && (mushaf.getVisibility() == View.VISIBLE || popScrim.getVisibility() == View.VISIBLE
+                || msgBar.getVisibility() == View.VISIBLE || dock.getVisibility() == View.VISIBLE)) return;
+        parading = true;
+        int h = dp(210), gap = dp(150);
+        float speed = h * 0.75f / 1000f; // px per ms, about a child's walking pace
+        int[] left = {n};
+        for (int k = 0; k < n; k++) {
+            ImageView v = addKid(k, h);
+            float start = w + k * gap, stop = w / 2f - (n * gap) / 2f + k * gap - dp(20), out = -h - (n - k) * gap;
+            v.setTranslationX(start);
+            Kids.play(v, k, Kids.WALK, -1, null);
+            final int kid = k;
+            v.animate().translationX(stop).setInterpolator(new android.view.animation.LinearInterpolator())
+                    .setDuration((long) ((start - stop) / speed))
+                    .withEndAction(() -> Kids.play(v, kid, Kids.WAVE, 1, () -> {
+                        Kids.play(v, kid, Kids.WALK, -1, null);
+                        v.animate().translationX(out).setDuration((long) ((stop - out) / speed)).withEndAction(() -> {
+                            Kids.stop(v);
+                            kidsLayer.removeView(v);
+                            if (--left[0] == 0) parading = false;
+                        }).start();
+                    })).start();
+        }
+    }
+
+    /** A girl just got a star: she pops up and cheers. */
+    private void kidCheer(String girl) {
+        int k = Kids.of(this, girl);
+        if (k < 0 || parading || kidsLayer == null || kidsLayer.getWidth() == 0) return;
+        clearKids();
+        ImageView v = addKid(k, dp(230));
+        v.setTranslationX(kidsLayer.getWidth() / 2f - dp(115));
+        v.setAlpha(0f);
+        v.setTranslationY(dp(60));
+        v.animate().alpha(1f).translationY(0).setDuration(400).start();
+        Kids.play(v, k, Kids.JUMP, 1, () -> Kids.play(v, k, Kids.CHEER, 2, () ->
+                v.animate().alpha(0f).setDuration(500).withEndAction(this::clearKids).start()));
+    }
+
     private View buildTestCard() {
         testCard = new LinearLayout(this);
         testCard.setOrientation(LinearLayout.VERTICAL);
@@ -1031,6 +1116,7 @@ public class MainActivity extends Activity {
                 {"☀️  أذكار الصباح", (Runnable) () -> AzkarActivity.open(this, true)},
                 {"🌙  أذكار المساء", (Runnable) () -> AzkarActivity.open(this, false)},
                 {"💌  رسالة تجريبية", (Runnable) () -> Messages.post(this, "dad", "رسالة تجريبية 🤍 لو شايفها يبقى كله تمام")},
+                {"👧  البنات يتمشّوا", (Runnable) () -> startParade(true)},
                 {"🎉  الاحتفال", (Runnable) () -> {
                     java.util.List<String> g = Stars.girls(this);
                     CelebrateActivity.show(this, g.isEmpty() ? "يا بطلة" : g.get(0), false);

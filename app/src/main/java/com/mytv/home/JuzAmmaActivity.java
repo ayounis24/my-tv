@@ -95,6 +95,7 @@ public class JuzAmmaActivity extends Activity {
         reader.setVisibility(View.GONE);
         picker.setVisibility(View.GONE);
         juzPicker.setVisibility(View.VISIBLE);
+        clearKids();
         if (firstJuz != null) firstJuz.requestFocus();
     }
 
@@ -117,6 +118,7 @@ public class JuzAmmaActivity extends Activity {
         stopAudio();
         reader.setVisibility(View.GONE);
         picker.setVisibility(View.VISIBLE);
+        clearKids();
         int last = prefs().getInt("last_" + juzIdx, kidsOrder() ? surahs.length() - 1 : 0);
         grid.setSelection(gridPos(last));
         grid.requestFocus();
@@ -140,6 +142,7 @@ public class JuzAmmaActivity extends Activity {
         picker.setVisibility(View.GONE);
         reader.setVisibility(View.VISIBLE);
         celebrate.setVisibility(View.GONE);
+        kids(false);
         card.setVisibility(View.VISIBLE);
         done = false;
         title.setText("سورة " + surahName(idx));
@@ -241,6 +244,7 @@ public class JuzAmmaActivity extends Activity {
         celebrate.animate().scaleX(1f).scaleY(1f).setDuration(500).start();
         Chime.play();
         pauseBtn.setText("↻");
+        kids(true);
         if (next >= 0) handler.postDelayed(autoNext, 6000);
     }
 
@@ -315,6 +319,7 @@ public class JuzAmmaActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        clearKids();
         handler.removeCallbacksAndMessages(null);
         stopAudio();
         if (focus != null) audio.abandonAudioFocusRequest(focus);
@@ -465,6 +470,9 @@ public class JuzAmmaActivity extends Activity {
         reader.addView(col, new FrameLayout.LayoutParams(-1, -1));
         reader.setVisibility(View.GONE);
         root.addView(reader, new FrameLayout.LayoutParams(-1, -1));
+        kidsLayer = new FrameLayout(this);
+        kidsLayer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        root.addView(kidsLayer, new FrameLayout.LayoutParams(-1, -1));
         return root;
     }
 
@@ -502,6 +510,42 @@ public class JuzAmmaActivity extends Activity {
         d.setCornerRadius(r);
         if (stroke != 0) d.setStroke(sw, stroke);
         return d;
+    }
+
+    // ---------- the girls (3D figures) on both sides ----------
+
+    private FrameLayout kidsLayer;
+
+    private void clearKids() {
+        if (kidsLayer == null) return;
+        for (int i = 0; i < kidsLayer.getChildCount(); i++) {
+            kidsLayer.getChildAt(i).animate().cancel();
+            Kids.stop((android.widget.ImageView) kidsLayer.getChildAt(i));
+        }
+        kidsLayer.removeAllViews();
+    }
+
+    /** Surah start: they wave and step aside. Surah end: they jump and cheer until the next one. */
+    private void kids(boolean done) {
+        clearKids();
+        int n = Math.min(2, Kids.count(this));
+        for (int k = 0; k < n; k++) {
+            android.widget.ImageView v = Kids.view(this);
+            int sz = Math.round(dp(done ? 230 : 170) * Kids.scale(k));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sz, sz,
+                    Gravity.BOTTOM | (k == 0 ? Gravity.RIGHT : Gravity.LEFT));
+            lp.bottomMargin = dp(done ? 70 : 80);
+            lp.leftMargin = lp.rightMargin = dp(10);
+            kidsLayer.addView(v, lp);
+            v.setAlpha(0f);
+            v.animate().alpha(1f).setDuration(400).start();
+            final int kid = k;
+            if (done) Kids.play(v, kid, Kids.JUMP, 1, () -> Kids.play(v, kid, Kids.CHEER, -1, null));
+            else Kids.play(v, kid, Kids.WAVE, 1, () -> v.animate().alpha(0f).setDuration(500).withEndAction(() -> {
+                Kids.stop(v);
+                kidsLayer.removeView(v);
+            }).start());
+        }
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }

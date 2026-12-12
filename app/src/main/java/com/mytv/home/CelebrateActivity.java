@@ -46,6 +46,21 @@ public class CelebrateActivity extends Activity {
         t.setText(crown
                 ? "👑\nتاج الأسبوع لـ" + girl + "!\n" + Stars.WEEK_GOAL + " نجمة… ربنا يبارك فيكِ 🤍"
                 : "🌟 ما شاء الله يا " + girl + "! 🌟\nصلّيتِ الخمس صلوات النهارده\nربنا يتقبّل منكِ 🤍");
+        int kid = Kids.count(this) > 0 ? Kids.of(this, girl) : -1;
+        if (kid < 0 && Kids.count(this) > 0 && !Stars.girls(this).contains(girl)) kid = 0; // the test button
+        if (kid >= 0) {
+            // the girl herself dances under the words
+            t.setTextSize(36);
+            t.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+            t.setPadding(0, dp(34), 0, 0);
+            int s = Math.round(dp(290) * Kids.scale(kid));
+            android.widget.ImageView v = Kids.view(this);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = dp(8);
+            root.addView(v, lp);
+            final int k = kid;
+            Kids.play(v, k, Kids.JUMP, 1, () -> Kids.play(v, k, crown ? Kids.DANCE : Kids.CHEER, -1, null));
+        }
         root.addView(t, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         t.setScaleX(0.5f); t.setScaleY(0.5f); t.setAlpha(0f);
@@ -54,6 +69,8 @@ public class CelebrateActivity extends Activity {
         handler.postDelayed(Chime::play, 700);
         handler.postDelayed(this::finish, 12_000);
     }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent e) { finish(); return true; }
